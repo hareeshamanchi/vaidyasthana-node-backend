@@ -282,3 +282,51 @@ test("doctorAvailabilityService - calculateDoctorSlots marks non-working days & 
   assert.equal(availSlot.isAvailable, true);
   assert.equal(availSlot.isBreak, false);
 });
+
+test("doctorAvailabilityService - getDoctorDaySchedule and calculateDoctorSlots work for all Mon-Sat days including Tuesday and Thursday", async () => {
+  const doctor = {
+    _id: new mongoose.Types.ObjectId(),
+    name: "Dr. Jeshnavi",
+    specialization: "Neurology",
+    workingHours: {
+      workingDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      start: "08:00 AM",
+      end: "08:00 PM",
+      slotDurationMinutes: 30,
+      breaks: [],
+      weeklySchedule: [],
+    },
+  };
+
+  // Passing weekday names directly must not misparse "Tuesday" or "Thursday" as ISO timestamps
+  for (const weekday of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]) {
+    const schedule = getDoctorDaySchedule(doctor, weekday, "Asia/Kolkata");
+    assert.equal(schedule.isWorkingDay, true, `${weekday} must be recognized as a working day`);
+    assert.equal(schedule.dayName, weekday);
+  }
+
+  assert.equal(getDoctorDaySchedule(doctor, "Sunday", "Asia/Kolkata").isWorkingDay, false);
+
+  // Far-future week spanning Sunday through Saturday (2029-01-07 is Sunday)
+  const expected = [
+    ["2029-01-07", "Sunday", false, 0],
+    ["2029-01-08", "Monday", true, 24],
+    ["2029-01-09", "Tuesday", true, 24],
+    ["2029-01-10", "Wednesday", true, 24],
+    ["2029-01-11", "Thursday", true, 24],
+    ["2029-01-12", "Friday", true, 24],
+    ["2029-01-13", "Saturday", true, 24],
+  ];
+
+  for (const [dateStr, dayName, shouldWork, availCount] of expected) {
+    const result = await calculateDoctorSlots(doctor, dateStr, "Asia/Kolkata");
+    assert.equal(result.success, true);
+    assert.equal(result.dayOfWeek, dayName);
+    assert.equal(result.isWorkingDay, shouldWork, `${dateStr} (${dayName}) isWorkingDay mismatch`);
+    assert.equal(
+      result.availableSlotsCount,
+      availCount,
+      `${dateStr} (${dayName}) availableSlotsCount mismatch`
+    );
+  }
+});

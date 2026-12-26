@@ -131,7 +131,20 @@ const extractDateOnlyStr = (dateInput, timeZone) => {
  * Determine day of week name (e.g. "Monday", "Sunday") for a date in clinic timezone
  */
 const getDayOfWeekName = (dateInput, timeZone) => {
-  const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+  let d;
+  if (typeof dateInput === "string") {
+    const dateOnlyMatch = dateInput.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnlyMatch) {
+      const y = parseInt(dateOnlyMatch[1], 10);
+      const m = parseInt(dateOnlyMatch[2], 10) - 1;
+      const day = parseInt(dateOnlyMatch[3], 10);
+      d = new Date(Date.UTC(y, m, day, 12, 0, 0));
+    } else {
+      d = new Date(dateInput);
+    }
+  } else {
+    d = dateInput;
+  }
   if (!d || isNaN(d.getTime())) return "";
   const tz = getClinicTimezone(timeZone);
   try {
@@ -166,16 +179,33 @@ const formatDoctorTitle = (name) => {
   return /^Dr\.?\s*/i.test(trimmed) ? trimmed : `Dr. ${trimmed}`;
 };
 
+const WEEKDAY_NAMES = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+];
+
 /**
  * Get normalized doctor working hours, schedule, and breaks for a specific day of week or date
  */
-const getDoctorDaySchedule = (doctor, dayOrDateInput) => {
+const getDoctorDaySchedule = (doctor, dayOrDateInput, timezone) => {
   const workingHours = doctor?.workingHours || {};
-  let dayName = String(dayOrDateInput || "").trim();
+  let dayName = "";
 
-  // If a date string like '2026-10-21' or ISO Date was passed, extract day name
-  if (dayName.includes("-") || dayName.includes("T")) {
-    dayName = getDayOfWeekName(dayName);
+  if (dayOrDateInput instanceof Date) {
+    dayName = getDayOfWeekName(dayOrDateInput, timezone);
+  } else {
+    const raw = String(dayOrDateInput || "").trim();
+    if (WEEKDAY_NAMES.includes(raw.toLowerCase())) {
+      // Recognize weekday names directly so "Tuesday"/"Thursday" are never misparsed as ISO date strings containing "T"
+      dayName = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+    } else if (raw) {
+      dayName = getDayOfWeekName(raw, timezone) || raw;
+    }
   }
 
   // Check if doctor has a custom weekly schedule configured
